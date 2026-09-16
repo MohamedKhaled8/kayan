@@ -50,6 +50,9 @@ function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
         <p className="mt-2 text-sm text-muted-foreground">
           Something went wrong on our end. You can try refreshing or head back home.
         </p>
+        <div className="mt-4 p-3 rounded bg-red-950/80 border border-red-500/50 text-red-200 text-xs text-left font-mono break-all max-h-48 overflow-auto">
+          {String(error?.message || error?.stack || error)}
+        </div>
         <div className="mt-6 flex flex-wrap justify-center gap-2">
           <button
             onClick={() => {
@@ -130,6 +133,8 @@ function RootShell({ children }: { children: ReactNode }) {
 }
 
 import { Toaster } from "@/components/ui/sonner";
+import { CartFlyingEffect } from "@/components/CartFlyingEffect";
+import { CartSnackbar } from "@/components/CartSnackbar";
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
@@ -138,6 +143,8 @@ function RootComponent() {
     <QueryClientProvider client={queryClient}>
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <Outlet />
+      <CartFlyingEffect />
+      <CartSnackbar />
       <Toaster richColors position="top-center" />
     </QueryClientProvider>
   );

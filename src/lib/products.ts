@@ -10,6 +10,7 @@ export type Product = {
   featured?: boolean | undefined;
   preparation_time?: string | undefined;
   calories?: number | undefined;
+  sort_order?: number | undefined;
   created_at: string;
   updated_at: string;
 };

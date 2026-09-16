@@ -86,27 +86,33 @@ function AdminReports() {
   }, [selectedDate]);
 
   // ─────────────────────────────────────────────
-  // Sales & Orders Calculations
+  // Sales & Orders Calculations (Strictly based on completed / done orders)
   // ─────────────────────────────────────────────
 
-  // Total Revenue for current view
+  // Total Revenue for current view (Only delivered / done orders)
   const currentRevenue = useMemo(() => {
-    return effectiveOrders.reduce((sum, order) => sum + order.totalPrice, 0);
+    return effectiveOrders
+      .filter((o) => o.status === "done")
+      .reduce((sum, order) => sum + order.totalPrice, 0);
   }, [effectiveOrders]);
 
-  // Today's Sales
+  const completedOrdersCount = useMemo(() => {
+    return effectiveOrders.filter((o) => o.status === "done").length;
+  }, [effectiveOrders]);
+
+  // Today's Sales (Only delivered / done orders today)
   const todayKey = toDateKey(new Date());
   const todayRevenue = useMemo(() => {
     return orders
-      .filter((o) => toDateKey(o.createdAt) === todayKey)
+      .filter((o) => o.status === "done" && toDateKey(o.createdAt) === todayKey)
       .reduce((sum, order) => sum + order.totalPrice, 0);
   }, [orders, todayKey]);
 
   const todayOrdersCount = useMemo(() => {
-    return orders.filter((o) => toDateKey(o.createdAt) === todayKey).length;
+    return orders.filter((o) => o.status === "done" && toDateKey(o.createdAt) === todayKey).length;
   }, [orders, todayKey]);
 
-  // Daily Sales Grouping (Last 7 Days)
+  // Daily Sales Grouping (Last 7 Days - Only delivered orders)
   const dailySalesData = useMemo(() => {
     const map = new Map<
       string,
@@ -129,6 +135,7 @@ function AdminReports() {
     }
 
     orders.forEach((o) => {
+      if (o.status !== "done") return; // Strictly count completed orders
       const key = toDateKey(o.createdAt);
       const entry = map.get(key);
       if (entry) {
@@ -141,7 +148,7 @@ function AdminReports() {
   }, [orders, selectedDate]);
 
   // ─────────────────────────────────────────────
-  // Product Sales Stats (Based on effectiveOrders)
+  // Product Sales Stats (Based on completed orders in effectiveOrders)
   // ─────────────────────────────────────────────
   const productStats = useMemo(() => {
     const statsMap = new Map<
@@ -149,20 +156,22 @@ function AdminReports() {
       { orderTimes: number; totalQuantity: number; totalRevenue: number }
     >();
 
-    effectiveOrders.forEach((order) => {
-      order.items.forEach((item) => {
-        const prev = statsMap.get(item.productId) || {
-          orderTimes: 0,
-          totalQuantity: 0,
-          totalRevenue: 0,
-        };
-        statsMap.set(item.productId, {
-          orderTimes: prev.orderTimes + 1,
-          totalQuantity: prev.totalQuantity + item.quantity,
-          totalRevenue: prev.totalRevenue + item.unitPrice * item.quantity,
+    effectiveOrders
+      .filter((o) => o.status === "done")
+      .forEach((order) => {
+        order.items.forEach((item) => {
+          const prev = statsMap.get(item.productId) || {
+            orderTimes: 0,
+            totalQuantity: 0,
+            totalRevenue: 0,
+          };
+          statsMap.set(item.productId, {
+            orderTimes: prev.orderTimes + 1,
+            totalQuantity: prev.totalQuantity + item.quantity,
+            totalRevenue: prev.totalRevenue + item.unitPrice * item.quantity,
+          });
         });
       });
-    });
 
     return products.map((p) => {
       const st = statsMap.get(p.id) || { orderTimes: 0, totalQuantity: 0, totalRevenue: 0 };
@@ -350,7 +359,7 @@ function AdminReports() {
                   {formatPrice(currentRevenue)}
                 </p>
                 <p className="mt-1 text-[0.7rem] text-slate-400">
-                  {selectedDate ? `في ${selectedDateArabic}` : "إجمالي مبيعات كل الطلبات"}
+                  {selectedDate ? `في ${selectedDateArabic} (المسلمة)` : "بناءً على الطلبات المسلّمة بنجاح"}
                 </p>
               </div>
             </Reveal>
@@ -362,13 +371,13 @@ function AdminReports() {
                   <div className="flex size-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
                     <TrendingUp className="size-5" />
                   </div>
-                  <span className="text-xs font-bold text-slate-500">مبيعات اليوم</span>
+                  <span className="text-xs font-bold text-slate-500">مبيعات اليوم (المسلّمة)</span>
                 </div>
                 <p className="mt-4 text-2xl font-black text-emerald-600 tabular-nums">
                   {formatPrice(todayRevenue)}
                 </p>
                 <p className="mt-1 text-[0.7rem] text-slate-400">
-                  {todayOrdersCount} {todayOrdersCount === 1 ? "طلب اليوم" : "طلبات اليوم"}
+                  {todayOrdersCount} {todayOrdersCount === 1 ? "طلب مسلّم اليوم" : "طلبات مسلّمة اليوم"}
                 </p>
               </div>
             </Reveal>
@@ -381,15 +390,15 @@ function AdminReports() {
                     <ShoppingBag className="size-5" />
                   </div>
                   <span className="text-xs font-bold text-slate-500">
-                    {selectedDate ? "طلبات هذا اليوم" : "عدد الطلبات الكلي"}
+                    الطلبات المكتملة
                   </span>
                 </div>
                 <p className="mt-4 text-2xl font-black text-slate-900 tabular-nums">
-                  {effectiveOrders.length}{" "}
-                  <span className="text-sm font-medium text-slate-500">طلب</span>
+                  {completedOrdersCount}{" "}
+                  <span className="text-xs font-medium text-slate-400">من {effectiveOrders.length}</span>
                 </p>
                 <p className="mt-1 text-[0.7rem] text-slate-400">
-                  {selectedDate ? "مسجل في هذا التاريخ" : "مسجل في النظام"}
+                  {selectedDate ? "طلب تم تسليمه في هذا التاريخ" : "طلب تم تسليمه بنجاح"}
                 </p>
               </div>
             </Reveal>

@@ -36,6 +36,13 @@ const STATUS_CONFIG: Record<
     border: "border-amber-200",
     icon: Clock3,
   },
+  approved: {
+    label: "تمت الموافقة ✓",
+    color: "text-emerald-700",
+    bg: "bg-emerald-50",
+    border: "border-emerald-200",
+    icon: CheckCircle2,
+  },
   preparing: {
     label: "جاري التحضير",
     color: "text-blue-700",
@@ -45,10 +52,10 @@ const STATUS_CONFIG: Record<
   },
   done: {
     label: "تم التسليم",
-    color: "text-emerald-700",
-    bg: "bg-emerald-50",
-    border: "border-emerald-200",
-    icon: CheckCircle2,
+    color: "text-slate-700",
+    bg: "bg-slate-100",
+    border: "border-slate-200",
+    icon: UtensilsCrossed,
   },
 };
 
@@ -70,6 +77,7 @@ function AdminOrders() {
     () => ({
       all: orders.length,
       pending: orders.filter((o) => o.status === "pending").length,
+      approved: orders.filter((o) => o.status === "approved").length,
       preparing: orders.filter((o) => o.status === "preparing").length,
       done: orders.filter((o) => o.status === "done").length,
     }),
@@ -104,8 +112,8 @@ function AdminOrders() {
         </div>
 
         {/* Stats Filter Buttons */}
-        <div className="mt-4 grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-          {(["all", "pending", "preparing", "done"] as const).map((s) => {
+        <div className="mt-4 grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+          {(["all", "pending", "approved", "preparing", "done"] as const).map((s) => {
             const cfg =
               s === "all"
                 ? {
@@ -373,6 +381,15 @@ function OrderCard({
           {/* Action buttons */}
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
             <div className="flex items-center gap-2">
+              {order.status === "pending" && (
+                <button
+                  onClick={() => onStatusChange("approved")}
+                  className="flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-emerald-700 transition-all shadow-sm cursor-pointer ring-2 ring-emerald-200 animate-in fade-in duration-300"
+                >
+                  <CheckCircle2 className="size-4" />
+                  اعتماد الطلب ✓
+                </button>
+              )}
               {order.status !== "preparing" && order.status !== "done" && (
                 <button
                   onClick={() => onStatusChange("preparing")}

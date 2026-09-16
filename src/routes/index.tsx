@@ -34,10 +34,18 @@ export const Route = createFileRoute("/")({
 export const novaHeroBackground =
   "https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?auto=format&fit=crop&w=1400&q=80";
 
+const CATEGORY_STORAGE_KEY = "kayan.selected_category";
+
 function HomePage() {
   const { products } = useProducts();
   const { categories } = useCategories();
-  const [active, setActive] = useState<string>("All");
+  const [active, setActive] = useState<string>(() => {
+    if (typeof window !== "undefined") {
+      const saved = window.localStorage.getItem(CATEGORY_STORAGE_KEY);
+      if (saved) return saved;
+    }
+    return "All";
+  });
   const categoryTrackRef = useRef<HTMLDivElement>(null);
 
   const categoryNames = useMemo(() => {
@@ -48,9 +56,24 @@ function HomePage() {
     return ["All", ...categoryNames];
   }, [categoryNames]);
 
+  // Handle category change with localStorage persistence
+  const handleSelectCategory = (cat: string) => {
+    const nextCat = active === cat ? "All" : cat;
+    setActive(nextCat);
+    if (typeof window !== "undefined") {
+      window.localStorage.setItem(CATEGORY_STORAGE_KEY, nextCat);
+    }
+  };
+
+  // Filtered and strictly sorted by admin sort_order
   const filtered = useMemo(() => {
-    if (active === "All") return products;
-    return products.filter((p) => p.category === active);
+    const list = active === "All" ? products : products.filter((p) => p.category === active);
+    return [...list].sort((a, b) => {
+      const orderA = a.sort_order ?? 999999;
+      const orderB = b.sort_order ?? 999999;
+      if (orderA !== orderB) return orderA - orderB;
+      return new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime();
+    });
   }, [products, active]);
 
   return (
@@ -93,10 +116,12 @@ function HomePage() {
             </span>
           </Reveal>
 
-          {/* Main Title: Kayan Café */}
+          {/* Main Title: Kayan Café with Luxury Shimmer Animation */}
           <Reveal delay={250}>
-            <h1 className="font-display text-5xl sm:text-7xl md:text-8xl lg:text-9xl font-normal leading-[1] text-[#F5EFE6] tracking-tight">
-              Kayan <span className="font-serif italic font-normal text-[#DFBA73]">Café</span>
+            <h1 className="font-display text-5xl sm:text-7xl md:text-8xl lg:text-9xl font-normal leading-[1] tracking-tight select-none">
+              <span className="kayan-hero-animated">
+                Kayan <span className="font-serif italic font-normal">Café</span>
+              </span>
             </h1>
           </Reveal>
 
@@ -196,7 +221,7 @@ function HomePage() {
                       key={cat}
                       type="button"
                       onClick={(e) => {
-                        setActive((prev) => (prev === cat ? "All" : cat));
+                        handleSelectCategory(cat);
                         e.currentTarget.scrollIntoView({
                           behavior: "smooth",
                           inline: "center",

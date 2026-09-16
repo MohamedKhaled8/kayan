@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import {
   ArrowRight,
@@ -9,17 +9,22 @@ import {
   Minus,
   Plus,
   ShoppingBag,
+  ShoppingCart,
   UtensilsCrossed,
   X,
+  Layers,
 } from "lucide-react";
 import { SiteHeader } from "@/components/SiteHeader";
 import { SiteFooter } from "@/components/SiteFooter";
 import { Reveal } from "@/components/Reveal";
 import { useProducts } from "@/lib/product-store";
+import { useCategories } from "@/lib/category-store";
+import { useCart } from "@/lib/cart-store";
 import { formatPrice, type Product } from "@/lib/products";
 import { getOptimizedImageUrl } from "@/lib/cloudinary";
 import { useOrders } from "@/lib/order-store";
 import { cn } from "@/lib/utils";
+import { toast } from "sonner";
 
 export const Route = createFileRoute("/menu/$productId")({
   head: () => ({
@@ -40,25 +45,38 @@ export const Route = createFileRoute("/menu/$productId")({
 // ─────────────────────────────────────────────────────────────────────────────
 function ProductDetailPage() {
   const { productId } = Route.useParams();
+  const navigate = useNavigate();
   const { products } = useProducts();
+  const { categories } = useCategories();
+  const { addToCart, sessionId, tableNumber: storeTable, setTableNumber: setStoreTable } = useCart();
   const product = products.find((p) => p.id === productId);
 
   const [imgIndex, setImgIndex] = useState(0);
   const [lightbox, setLightbox] = useState(false);
 
-  // Order state
+  // Order state (never persisted permanently across visits - always fresh default)
   const [quantity, setQuantity] = useState(1);
-  const [tableNumber, setTableNumber] = useState<number | "">("");
+  const [tableNumber, setTableNumber] = useState<number | "">(() => storeTable || "");
+  const [notes, setNotes] = useState("");
   const [tableError, setTableError] = useState("");
   const [orderSuccess, setOrderSuccess] = useState(false);
   const [isOrdering, setIsOrdering] = useState(false);
 
   const { placeOrder } = useOrders();
 
+  // Remember product category in localStorage
+  useEffect(() => {
+    if (product?.category && typeof window !== "undefined") {
+      window.localStorage.setItem("kayan.selected_category", product.category);
+    }
+  }, [product?.category]);
+
+  // Reset order state when opening or switching products
   useEffect(() => {
     setImgIndex(0);
     setQuantity(1);
     setTableNumber("");
+    setNotes("");
     setTableError("");
     setOrderSuccess(false);
   }, [productId]);
@@ -93,43 +111,84 @@ function ProductDetailPage() {
 
   const totalPrice = product.price * (quantity || 1);
 
-  // ──── Submit order ────
-  const handleOrder = async () => {
+  const handleAddToCart = (e: React.MouseEvent<HTMLButtonElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (tableNumber && Number(tableNumber) > 0) {
+      setStoreTable(Number(tableNumber));
+    }
+    addToCart(product, quantity, notes, {
+      x: rect.left,
+      y: rect.top,
+      width: rect.width,
+      height: rect.height,
+    });
+    setQuantity(1);
+    setNotes("");
+  };
+
+  // ──── Submit order directly to DB & Open Cart Live Orders ────
+  const handleOrder = async (e: React.MouseEvent<HTMLButtonElement>) => {
     if (!tableNumber || Number(tableNumber) < 1) {
-      setTableError("يرجى إدخال رقم الطرابيزة");
+      setTableError("يرجى إدخال رقم الطاولة لإتمام الطلب فوراً");
       return;
     }
     setTableError("");
     setIsOrdering(true);
+    const parsedTable = Number(tableNumber);
 
-    await new Promise((r) => setTimeout(r, 800));
+    const rect = e.currentTarget.getBoundingClientRect();
+    // Dispatch animation event to trigger flying effect to cart
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(
+        new CustomEvent("kayan:item_added_to_cart", {
+          detail: {
+            product,
+            quantity,
+            notes,
+            originRect: {
+              x: rect.left,
+              y: rect.top,
+              width: rect.width,
+              height: rect.height,
+            },
+          },
+        })
+      );
+    }
 
-    placeOrder(Number(tableNumber), [
-      {
-        productId: product.id,
-        productName: product.name,
-        productImage: images[0] ?? "",
-        unitPrice: product.price,
-        quantity,
-      },
-    ]);
+    try {
+      await placeOrder(
+        parsedTable,
+        [
+          {
+            productId: product.id,
+            productName: product.name,
+            productImage: images[0] ?? "",
+            unitPrice: product.price,
+            quantity,
+            notes: notes || undefined,
+          },
+        ],
+        sessionId
+      );
 
-    setIsOrdering(false);
-    setOrderSuccess(true);
+      setIsOrdering(false);
+      setQuantity(1);
+      setTableNumber("");
+      setNotes("");
+
+      toast.success(`🎉 تم إرسال طلبك لطاولة #${parsedTable} بنجاح!`, {
+        description: "تم تحويلك إلى شاشة متابعة حالة الطلب والفاتورة الحية.",
+        duration: 4000,
+      });
+
+      // Navigate to cart page to track live order status
+      navigate({ to: "/cart" });
+    } catch {
+      setIsOrdering(false);
+      toast.error("حدث خطأ أثناء إرسال الطلب، يرجى المحاولة ثانية");
+    }
   };
-
-  // ──── Success screen ────
-  if (orderSuccess) {
-    return (
-      <OrderSuccessScreen
-        product={product}
-        quantity={quantity}
-        tableNumber={Number(tableNumber)}
-        totalPrice={totalPrice}
-        onBack={() => setOrderSuccess(false)}
-      />
-    );
-  }
 
   return (
     <div className="page-enter min-h-screen bg-[#0B0705] text-[#F5EFE6]">
@@ -138,6 +197,41 @@ function ProductDetailPage() {
       <div className="mx-auto max-w-5xl px-4 pt-4 sm:pt-6 sm:px-8">
         <BackLink />
       </div>
+
+      {/* Category Switcher Pill Strip */}
+      {categories.length > 0 && (
+        <div className="mx-auto max-w-5xl px-4 pt-2 sm:px-8">
+          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-1.5">
+            <span className="text-[0.68rem] font-bold text-[#DFBA73]/70 shrink-0 ml-1 flex items-center gap-1">
+              <Layers className="size-3" />
+              الأقسام:
+            </span>
+            {categories.map((c) => {
+              const isCurrent = c.name === product.category;
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => {
+                    if (typeof window !== "undefined") {
+                      window.localStorage.setItem("kayan.selected_category", c.name);
+                    }
+                    navigate({ to: "/" });
+                  }}
+                  className={cn(
+                    "shrink-0 rounded-full border px-3.5 py-1 text-xs font-semibold transition-all cursor-pointer whitespace-nowrap",
+                    isCurrent
+                      ? "border-[#DFBA73] bg-[#DFBA73] text-[#0B0705] font-bold shadow-sm"
+                      : "border-[#DFBA73]/25 bg-[#170F0A] text-[#BFB096] hover:border-[#DFBA73] hover:text-[#F5EFE6]"
+                  )}
+                >
+                  {c.name}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       <div className="mx-auto max-w-5xl px-4 py-4 sm:py-8 sm:px-8">
         <div className="flex flex-col gap-6 md:flex-row md:items-start md:gap-12">
@@ -290,19 +384,22 @@ function ProductDetailPage() {
                 {/* Table number */}
                 <div className="flex-1">
                   <label htmlFor="table-input" className="mb-2 block text-[0.6rem] font-black tracking-[0.2em] text-[#DFBA73]/60 uppercase">
-                    رقم الطرابيزة
+                    رقم الطاولة
                   </label>
                   <input
                     id="table-input"
                     type="number"
                     min={1}
-                    max={99}
                     value={tableNumber}
                     onChange={(e) => {
-                      setTableNumber(e.target.value === "" ? "" : Number(e.target.value));
+                      const val = e.target.value === "" ? "" : Number(e.target.value);
+                      setTableNumber(val);
+                      if (val && Number(val) > 0) {
+                        setStoreTable(Number(val));
+                      }
                       setTableError("");
                     }}
-                    placeholder="—"
+                    placeholder="مثال: 5"
                     className={cn(
                       "h-11 w-full rounded-xl border bg-[#140D09] px-3 text-center font-display text-base font-bold text-[#F5EFE6] outline-none transition-all placeholder:text-[#BFB096]/20",
                       tableError ? "border-red-500" : "border-[#DFBA73]/18 focus:border-[#DFBA73]/50",
@@ -318,8 +415,23 @@ function ProductDetailPage() {
                 </p>
               )}
 
+              {/* Optional Notes Input */}
+              <div className="pt-3">
+                <label htmlFor="notes-input" className="mb-1.5 block text-[0.6rem] font-black tracking-[0.2em] text-[#DFBA73]/60 uppercase">
+                  ملاحظات خاصة على الصنف (اختياري)
+                </label>
+                <input
+                  id="notes-input"
+                  type="text"
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder="مثال: سكر خفيف، حليب زيادة، بدون ثلج..."
+                  className="h-10 w-full rounded-xl border border-[#DFBA73]/18 bg-[#140D09] px-3.5 text-xs text-[#F5EFE6] outline-none transition-all placeholder:text-[#BFB096]/30 focus:border-[#DFBA73]/50"
+                />
+              </div>
+
               {/* Total + CTA */}
-              <div className="pt-6">
+              <div className="pt-5">
                 <div className="mb-3.5 flex items-center justify-between">
                   <span className="font-display text-2xl font-bold text-[#F5EFE6] tabular-nums transition-all duration-300">
                     {formatPrice(totalPrice)}
@@ -329,24 +441,35 @@ function ProductDetailPage() {
                   </span>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={handleOrder}
-                  disabled={isOrdering}
-                  className="w-full flex items-center justify-center gap-2.5 rounded-xl bg-[#DFBA73] px-6 py-3.5 text-sm font-black tracking-widest text-[#0B0705] uppercase transition-all duration-300 hover:bg-[#F0E2BB] hover:scale-[1.015] active:scale-[0.985] disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  {isOrdering ? (
-                    <>
-                      <span className="size-4 rounded-full border-2 border-[#0B0705] border-t-transparent animate-spin" />
-                      جاري الإرسال...
-                    </>
-                  ) : (
-                    <>
-                      <ShoppingBag className="size-5" />
-                      أطلب الآن
-                    </>
-                  )}
-                </button>
+                <div className="flex flex-col sm:flex-row gap-2.5">
+                  <button
+                    type="button"
+                    onClick={handleAddToCart}
+                    className="flex-1 flex items-center justify-center gap-2 rounded-xl border border-[#DFBA73] bg-[#DFBA73]/10 px-4 py-3.5 text-xs sm:text-sm font-black tracking-wider text-[#DFBA73] uppercase transition-all duration-300 hover:bg-[#DFBA73] hover:text-[#0B0705] active:scale-[0.985] cursor-pointer"
+                  >
+                    <ShoppingCart className="size-4" />
+                    إضافة للسلة
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleOrder}
+                    disabled={isOrdering}
+                    className="flex-1 flex items-center justify-center gap-2 rounded-xl bg-[#DFBA73] px-4 py-3.5 text-xs sm:text-sm font-black tracking-wider text-[#0B0705] uppercase transition-all duration-300 hover:bg-[#F0E2BB] hover:scale-[1.015] active:scale-[0.985] disabled:opacity-50 disabled:cursor-not-allowed shadow-md cursor-pointer"
+                  >
+                    {isOrdering ? (
+                      <>
+                        <span className="size-4 rounded-full border-2 border-[#0B0705] border-t-transparent animate-spin" />
+                        جاري الإرسال...
+                      </>
+                    ) : (
+                      <>
+                        <ShoppingBag className="size-4" />
+                        أطلب الآن
+                      </>
+                    )}
+                  </button>
+                </div>
               </div>
 
             </div>
@@ -414,12 +537,14 @@ function OrderSuccessScreen({
   tableNumber,
   totalPrice,
   onBack,
+  onOpenCart,
 }: {
   product: Product;
   quantity: number;
   tableNumber: number;
   totalPrice: number;
   onBack: () => void;
+  onOpenCart?: () => void;
 }) {
   const [step, setStep] = useState(0);
 
@@ -461,13 +586,13 @@ function OrderSuccessScreen({
         )}
       >
         <p className="font-serif text-sm font-semibold tracking-[0.4em] text-[#DFBA73] uppercase">
-          ✦ تم استلام طلبك ✦
+          ✦ تم استلام طلبك وإرساله للإدارة ✦
         </p>
         <h1 className="mt-3 font-display text-4xl sm:text-5xl font-normal text-[#F5EFE6]">
-          جاري التحضير!
+          قيد المراجعة والاعتماد!
         </h1>
         <p className="mt-3 text-base text-[#BFB096] max-w-sm mx-auto">
-          طلبك في طريقه إليك. اجلس مرتاحاً وسنصلك بأسرع وقت.
+          طلبك مسجل الآن. بمجرد موافقة الإدارة سيصلك تنبيه فوري ويبدأ التحضير.
         </p>
 
         {/* Order Summary Card */}
@@ -493,9 +618,17 @@ function OrderSuccessScreen({
         </div>
 
         <div className="mt-8 flex flex-col sm:flex-row justify-center gap-3">
+          {onOpenCart && (
+            <button
+              onClick={onOpenCart}
+              className="rounded-2xl border border-[#DFBA73] bg-[#DFBA73]/20 px-6 py-3 text-xs font-bold tracking-wider text-[#DFBA73] hover:bg-[#DFBA73] hover:text-[#0B0705] transition-all cursor-pointer shadow-sm"
+            >
+              متابعة حالة الطلب والحساب
+            </button>
+          )}
           <button
             onClick={onBack}
-            className="rounded-2xl border border-[#DFBA73]/40 bg-[#170F0A] px-8 py-3 text-xs font-bold tracking-widest text-[#BFB096] uppercase transition-all hover:text-[#DFBA73] hover:border-[#DFBA73]"
+            className="rounded-2xl border border-[#DFBA73]/40 bg-[#170F0A] px-8 py-3 text-xs font-bold tracking-widest text-[#BFB096] uppercase transition-all hover:text-[#DFBA73] hover:border-[#DFBA73] cursor-pointer"
           >
             إضافة طلب آخر
           </button>

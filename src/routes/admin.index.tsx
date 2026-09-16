@@ -17,6 +17,9 @@ import {
   Flame,
   Sparkles,
   BookOpen,
+  ArrowUp,
+  ArrowDown,
+  ArrowUpDown,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useProducts } from "@/lib/product-store";
@@ -44,21 +47,32 @@ type DraftProduct = {
   description: string;
   preparation_time: string;
   calories: string;
+  sort_order: string;
   featured: boolean;
   images: string[];
 };
 
-const emptyProductDraft = (defaultCategory: string): DraftProduct => ({
-  id: null,
-  name: "",
-  price: "",
-  category: defaultCategory || "قهوة مختصة وساخنة",
-  description: "",
-  preparation_time: "",
-  calories: "",
-  featured: false,
-  images: [],
-});
+const ADMIN_LAST_CATEGORY_KEY = "kayan.admin_last_category";
+
+const emptyProductDraft = (defaultCategory: string, defaultOrder = 1): DraftProduct => {
+  let initialCategory = defaultCategory;
+  if (typeof window !== "undefined") {
+    const saved = window.localStorage.getItem(ADMIN_LAST_CATEGORY_KEY);
+    if (saved) initialCategory = saved;
+  }
+  return {
+    id: null,
+    name: "",
+    price: "",
+    category: initialCategory || "قهوة مختصة وساخنة",
+    description: "",
+    preparation_time: "",
+    calories: "",
+    sort_order: defaultOrder.toString(),
+    featured: false,
+    images: [],
+  };
+};
 
 type DraftCategory = {
   id: string | null;
@@ -91,7 +105,7 @@ const emptyClassicDraft: DraftClassicItem = {
 };
 
 function AdminDashboard() {
-  const { products, upsert, remove, reset, loadDemoData, clearAllProducts } = useProducts();
+  const { products, upsert, remove, reset, moveProduct, loadDemoData, clearAllProducts } = useProducts();
   const { categories, addCategory, updateCategory, removeCategory, resetCategories, loadDemoCategories, clearAllCategories } = useCategories();
   const { items: classicItems, upsertItem: saveClassicItem, removeItem: removeClassicItem, loadDefaults: loadClassicDefaults, clearAll: clearAllClassic } = useClassicMenu();
 
@@ -140,6 +154,9 @@ function AdminDashboard() {
       return;
     }
 
+    const sortOrderVal = parseInt(productDraft.sort_order, 10);
+    const assignedOrder = isNaN(sortOrderVal) ? products.length + 1 : sortOrderVal;
+
     const now = new Date().toISOString();
     const productData: Product = {
       id:
@@ -151,11 +168,17 @@ function AdminDashboard() {
       description: productDraft.description.trim(),
       preparation_time: productDraft.preparation_time.trim(),
       calories: productDraft.calories ? parseInt(productDraft.calories, 10) : undefined,
+      sort_order: assignedOrder,
       featured: productDraft.featured,
       images: productDraft.images,
       created_at: now,
       updated_at: now,
     };
+
+    // Save last chosen category in localStorage for convenience
+    if (typeof window !== "undefined") {
+      window.localStorage.setItem(ADMIN_LAST_CATEGORY_KEY, productDraft.category);
+    }
 
     upsert(productData);
     toast.success(
@@ -391,7 +414,7 @@ function AdminDashboard() {
               <button
                 type="button"
                 onClick={() =>
-                  setProductDraft(emptyProductDraft(categories[0]?.name || ""))
+                  setProductDraft(emptyProductDraft(categories[0]?.name || "", products.length + 1))
                 }
                 className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2 text-xs sm:text-sm font-bold text-white transition-all hover:bg-blue-700 shadow-sm cursor-pointer"
               >
@@ -403,9 +426,10 @@ function AdminDashboard() {
           {/* Products Table (Responsive with min-width and horizontal scroll) */}
           <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
             <div className="overflow-x-auto w-full">
-              <table className="w-full min-w-[560px] text-right text-sm">
+              <table className="w-full min-w-[620px] text-right text-sm">
                 <thead className="border-b border-slate-100 bg-slate-50/75 text-xs font-bold text-slate-500">
                   <tr>
+                    <th className="px-3 py-3.5 text-center w-28">ترتيب المنيو</th>
                     <th className="px-5 py-3.5 text-right">الصنف والصور</th>
                     <th className="px-4 py-3.5 text-right">القسم</th>
                     <th className="px-4 py-3.5 text-right">السعر (جنيه)</th>
@@ -414,10 +438,40 @@ function AdminDashboard() {
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {filteredProducts.length > 0 ? (
-                    filteredProducts.map((p) => {
+                    filteredProducts.map((p, idx) => {
                       const cover = p.images?.[0];
                       return (
                         <tr key={p.id} className="hover:bg-slate-50/50 transition-colors">
+                          <td className="px-3 py-3.5 text-center">
+                            <div className="flex items-center justify-center gap-1">
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  await moveProduct(p.id, "up", selectedCategoryFilter);
+                                  toast.success(`تم رفع ترتيب "${p.name}" للأعلى`);
+                                }}
+                                className="flex size-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-blue-50 hover:text-blue-600 transition-colors cursor-pointer shadow-2xs"
+                                title="رفع للأعلى في المنيو"
+                              >
+                                <ArrowUp className="size-3.5" />
+                              </button>
+                              <span className="min-w-[1.75rem] text-center font-mono font-bold text-xs text-slate-800 tabular-nums">
+                                {p.sort_order ?? idx + 1}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  await moveProduct(p.id, "down", selectedCategoryFilter);
+                                  toast.success(`تم خفض ترتيب "${p.name}" للأسفل`);
+                                }}
+                                className="flex size-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-blue-50 hover:text-blue-600 transition-colors cursor-pointer shadow-2xs"
+                                title="خفض للأسفل في المنيو"
+                              >
+                                <ArrowDown className="size-3.5" />
+                              </button>
+                            </div>
+                          </td>
+
                           <td className="px-5 py-3.5">
                             <div className="flex items-center gap-3">
                               <div className="relative size-12 shrink-0 overflow-hidden rounded-xl bg-slate-100 border border-slate-200">
@@ -472,6 +526,7 @@ function AdminDashboard() {
                                     description: p.description,
                                     preparation_time: p.preparation_time || "",
                                     calories: p.calories ? p.calories.toString() : "",
+                                    sort_order: (p.sort_order ?? idx + 1).toString(),
                                     featured: Boolean(p.featured),
                                     images: p.images || [],
                                   })
@@ -496,7 +551,7 @@ function AdminDashboard() {
                     })
                   ) : (
                     <tr>
-                      <td colSpan={4} className="py-12 text-center text-slate-400">
+                      <td colSpan={5} className="py-12 text-center text-slate-400">
                         لا توجد أصناف تطابق البحث حالياً.
                       </td>
                     </tr>
@@ -762,7 +817,7 @@ function AdminDashboard() {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
                   <label className="text-xs font-bold text-slate-700 block mb-1">
                     السعر (EGP) *
@@ -785,9 +840,13 @@ function AdminDashboard() {
                   </label>
                   <select
                     value={productDraft.category}
-                    onChange={(e) =>
-                      setProductDraft({ ...productDraft, category: e.target.value })
-                    }
+                    onChange={(e) => {
+                      const newCat = e.target.value;
+                      setProductDraft({ ...productDraft, category: newCat });
+                      if (typeof window !== "undefined") {
+                        window.localStorage.setItem(ADMIN_LAST_CATEGORY_KEY, newCat);
+                      }
+                    }}
                     className="w-full rounded-xl border border-slate-300 bg-slate-50 px-4 py-2.5 text-sm text-slate-900 outline-none focus:border-blue-600 focus:bg-white"
                   >
                     {categories.map((c) => (
@@ -796,6 +855,22 @@ function AdminDashboard() {
                       </option>
                     ))}
                   </select>
+                </div>
+
+                <div>
+                  <label className="text-xs font-bold text-slate-700 block mb-1">
+                    ترتيب المنيو (الرقم)
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={productDraft.sort_order}
+                    onChange={(e) =>
+                      setProductDraft({ ...productDraft, sort_order: e.target.value })
+                    }
+                    placeholder="مثال: 1"
+                    className="w-full rounded-xl border border-slate-300 bg-slate-50 px-4 py-2.5 text-sm text-slate-900 outline-none focus:border-blue-600 focus:bg-white text-center font-mono"
+                  />
                 </div>
               </div>
 

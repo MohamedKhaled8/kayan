@@ -174,8 +174,10 @@ export function useClassicMenu() {
     window.addEventListener("kayan:classic_menu", localSync);
     window.addEventListener("storage", localSync);
 
+    // Supabase Realtime channel (unique per instance)
+    const channelName = `classic_menu_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
     const channel = supabase
-      .channel("public:classic_menu")
+      .channel(channelName)
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "classic_menu" },

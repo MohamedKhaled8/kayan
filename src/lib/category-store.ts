@@ -92,9 +92,10 @@ export function useCategories() {
     window.addEventListener("kayan:categories", localSync);
     window.addEventListener("storage", localSync);
 
-    // Supabase Realtime channel
+    // Supabase Realtime channel (unique per instance)
+    const channelName = `categories_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
     const channel = supabase
-      .channel("public:categories")
+      .channel(channelName)
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "categories" },
