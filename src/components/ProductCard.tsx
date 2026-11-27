@@ -1,12 +1,12 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowUpLeft, Images, Clock, Heart } from "lucide-react";
-import { useState } from "react";
+import { memo, useState } from "react";
 import { formatPrice, type Product } from "@/lib/products";
 import { getOptimizedImageUrl } from "@/lib/cloudinary";
 import { Reveal } from "./Reveal";
 import { cn } from "@/lib/utils";
 
-export function ProductCard({ product, delay = 0 }: { product: Product; delay?: number }) {
+export const ProductCard = memo(function ProductCard({ product, delay = 0 }: { product: Product; delay?: number }) {
   const [isLiked, setIsLiked] = useState(false);
   const coverImage =
     product.images?.[0] ||
@@ -30,7 +30,7 @@ export function ProductCard({ product, delay = 0 }: { product: Product; delay?: 
           <div className="absolute inset-0 bg-gradient-to-t from-[#0B0705]/80 via-transparent to-transparent opacity-0 transition-opacity duration-300 group-hover:opacity-100" />
 
           {/* Category Tag */}
-          <span className="absolute top-2.5 right-2.5 rounded-full bg-[#0B0705]/85 px-2.5 py-0.5 text-[0.62rem] font-bold text-[#DFBA73] backdrop-blur-md border border-[#DFBA73]/25 shadow-sm">
+          <span className="absolute top-2.5 right-2.5 rounded-full bg-[#0B0705]/92 px-2.5 py-0.5 text-[0.62rem] font-bold text-[#DFBA73] border border-[#DFBA73]/25 shadow-sm">
             {product.category}
           </span>
 
@@ -44,10 +44,10 @@ export function ProductCard({ product, delay = 0 }: { product: Product; delay?: 
             }}
             aria-label="حفظ في المفضلة"
             className={cn(
-              "absolute top-2.5 left-2.5 flex size-7 items-center justify-center rounded-full backdrop-blur-md transition-all duration-300 shadow-sm border",
+              "absolute top-2.5 left-2.5 flex size-7 items-center justify-center rounded-full transition-all duration-300 shadow-sm border",
               isLiked
                 ? "bg-[#DFBA73] border-[#DFBA73] text-[#0B0705] scale-110"
-                : "bg-[#0B0705]/50 border-white/15 text-[#F5EFE6] hover:bg-[#DFBA73] hover:text-[#0B0705]"
+                : "bg-[#0B0705]/75 border-white/15 text-[#F5EFE6] hover:bg-[#DFBA73] hover:text-[#0B0705]"
             )}
           >
             <Heart className={cn("size-3.5 transition-transform", isLiked && "fill-current")} />
@@ -55,7 +55,7 @@ export function ProductCard({ product, delay = 0 }: { product: Product; delay?: 
 
           {/* Photo Count */}
           {product.images && product.images.length > 1 && (
-            <span className="absolute left-2.5 bottom-2.5 flex items-center gap-1 rounded-full bg-[#0B0705]/85 px-2 py-0.5 text-[0.6rem] font-medium text-[#BFB096] backdrop-blur-md border border-white/10">
+            <span className="absolute left-2.5 bottom-2.5 flex items-center gap-1 rounded-full bg-[#0B0705]/92 px-2 py-0.5 text-[0.6rem] font-medium text-[#BFB096] border border-white/10">
               <Images className="size-2.5 text-[#DFBA73]" />
               {product.images.length}
             </span>
@@ -95,4 +95,4 @@ export function ProductCard({ product, delay = 0 }: { product: Product; delay?: 
       </Link>
     </Reveal>
   );
-}
+});

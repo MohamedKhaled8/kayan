@@ -1,6 +1,7 @@
 @import "tailwindcss" source(none);
 @source "../src";
 @import "tw-animate-css";
+@import "lenis/dist/lenis.css";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -233,9 +234,10 @@
   color: transparent !important;
   -webkit-background-clip: text !important;
   background-clip: text !important;
-  animation: kayan-shimmer 4.5s linear infinite, kayan-glow 3.5s ease-in-out infinite;
+  filter: drop-shadow(0 0 12px rgba(223, 186, 115, 0.4));
+  animation: kayan-shimmer 4.5s linear infinite;
   display: inline-block;
-  will-change: background-position, filter;
+  will-change: background-position;
 }
 
 .kayan-hero-animated {
@@ -252,8 +254,9 @@
   color: transparent !important;
   -webkit-background-clip: text !important;
   background-clip: text !important;
-  animation: kayan-shimmer 6s linear infinite, kayan-glow 4s ease-in-out infinite, kayan-float 5s ease-in-out infinite;
+  filter: drop-shadow(0 0 16px rgba(223, 186, 115, 0.45));
+  animation: kayan-shimmer 6s linear infinite, kayan-float 5s ease-in-out infinite;
   display: inline-block;
-  will-change: background-position, filter, transform;
+  will-change: background-position, transform;
 }
 

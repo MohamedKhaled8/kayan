@@ -135,17 +135,20 @@ function RootShell({ children }: { children: ReactNode }) {
 import { Toaster } from "@/components/ui/sonner";
 import { CartFlyingEffect } from "@/components/CartFlyingEffect";
 import { CartSnackbar } from "@/components/CartSnackbar";
+import { SmoothScroll } from "@/components/SmoothScroll";
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
 
   return (
     <QueryClientProvider client={queryClient}>
-      {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-      <Outlet />
-      <CartFlyingEffect />
-      <CartSnackbar />
-      <Toaster richColors position="top-center" />
+      <SmoothScroll>
+        {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
+        <Outlet />
+        <CartFlyingEffect />
+        <CartSnackbar />
+        <Toaster richColors position="top-center" />
+      </SmoothScroll>
     </QueryClientProvider>
   );
 }

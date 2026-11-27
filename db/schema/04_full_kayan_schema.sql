@@ -25,6 +25,7 @@ create table if not exists public.products (
   featured boolean default false,
   preparation_time text default '',
   calories integer default 0,
+  sort_order integer not null default 0,
   is_available boolean default true,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()

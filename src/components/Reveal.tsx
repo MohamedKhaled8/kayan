@@ -8,6 +8,33 @@ type RevealProps = {
   as?: ElementType;
 };
 
+const observerCallbacks = new WeakMap<Element, () => void>();
+let sharedObserver: IntersectionObserver | null = null;
+
+function getSharedObserver(): IntersectionObserver | null {
+  if (typeof window === "undefined" || typeof IntersectionObserver === "undefined") {
+    return null;
+  }
+  if (!sharedObserver) {
+    sharedObserver = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            const cb = observerCallbacks.get(entry.target);
+            if (cb) {
+              cb();
+              observerCallbacks.delete(entry.target);
+            }
+            sharedObserver?.unobserve(entry.target);
+          }
+        }
+      },
+      { threshold: 0.01, rootMargin: "120px 0px 120px 0px" },
+    );
+  }
+  return sharedObserver;
+}
+
 export function Reveal({ children, delay = 0, className, as }: RevealProps) {
   const Tag = (as ?? "div") as ElementType;
   const ref = useRef<HTMLElement | null>(null);
@@ -20,32 +47,25 @@ export function Reveal({ children, delay = 0, className, as }: RevealProps) {
       return;
     }
 
-    if (typeof IntersectionObserver === "undefined") {
+    // Reveal immediately if already within/near the viewport to avoid observer delay
+    const rect = node.getBoundingClientRect();
+    if (rect.top < window.innerHeight + 120 && rect.bottom > -120) {
       setShown(true);
       return;
     }
 
-    const io = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            setShown(true);
-            io.unobserve(entry.target);
-          }
-        });
-      },
-      { threshold: 0.01, rootMargin: "100px 0px 100px 0px" },
-    );
+    const io = getSharedObserver();
+    if (!io) {
+      setShown(true);
+      return;
+    }
+
+    observerCallbacks.set(node, () => setShown(true));
     io.observe(node);
 
-    // Guaranteed fallback: Reveal after brief timeout so content is NEVER hidden on mobile
-    const timer = setTimeout(() => {
-      setShown(true);
-    }, 350);
-
     return () => {
-      io.disconnect();
-      clearTimeout(timer);
+      observerCallbacks.delete(node);
+      io.unobserve(node);
     };
   }, []);
 

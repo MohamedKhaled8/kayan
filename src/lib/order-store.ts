@@ -49,7 +49,9 @@ function readOrders(): Order[] {
 
 function writeOrders(orders: Order[]) {
   if (typeof window === "undefined") return;
-  window.localStorage.setItem(STORAGE_KEY, JSON.stringify(orders));
+  const serialized = JSON.stringify(orders);
+  if (window.localStorage.getItem(STORAGE_KEY) === serialized) return;
+  window.localStorage.setItem(STORAGE_KEY, serialized);
   window.dispatchEvent(new Event("kayan:orders"));
   try {
     if ("BroadcastChannel" in window) {
@@ -89,7 +91,8 @@ export function useOrders() {
           updatedAt: row.updated_at || row.updatedAt || undefined,
         }));
 
-        setOrders(mapped);
+        const nextJson = JSON.stringify(mapped);
+        setOrders((prev) => (JSON.stringify(prev) === nextJson ? prev : mapped));
         writeOrders(mapped);
       }
     } catch {
@@ -101,7 +104,11 @@ export function useOrders() {
   useEffect(() => {
     fetchSupabaseOrders();
 
-    const sync = () => setOrders(readOrders());
+    const sync = () => {
+      const next = readOrders();
+      const nextJson = JSON.stringify(next);
+      setOrders((prev) => (JSON.stringify(prev) === nextJson ? prev : next));
+    };
     window.addEventListener("kayan:orders", sync);
     window.addEventListener("storage", sync);
 

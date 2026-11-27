@@ -56,6 +56,14 @@ function HomePage() {
     return ["All", ...categoryNames];
   }, [categoryNames]);
 
+  const categoryCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const p of products) {
+      counts.set(p.category, (counts.get(p.category) ?? 0) + 1);
+    }
+    return counts;
+  }, [products]);
+
   // Handle category change with localStorage persistence
   const handleSelectCategory = (cat: string) => {
     const nextCat = active === cat ? "All" : cat;
@@ -65,16 +73,37 @@ function HomePage() {
     }
   };
 
-  // Filtered and strictly sorted by admin sort_order
+  // Filtered and strictly sorted by admin category sort_order + product sort_order
   const filtered = useMemo(() => {
-    const list = active === "All" ? products : products.filter((p) => p.category === active);
+    const categoryOrderMap = new Map(
+      categories.map((c, idx) => [
+        c.name,
+        c.sort_order && c.sort_order > 0 ? c.sort_order : idx + 1,
+      ])
+    );
+
+    const list =
+      active === "All"
+        ? products
+        : products.filter((p) => p.category === active);
+
     return [...list].sort((a, b) => {
-      const orderA = a.sort_order ?? 999999;
-      const orderB = b.sort_order ?? 999999;
+      if (active === "All") {
+        const catA = categoryOrderMap.get(a.category) ?? 999999;
+        const catB = categoryOrderMap.get(b.category) ?? 999999;
+        if (catA !== catB) return catA - catB;
+      }
+
+      const orderA = a.sort_order && a.sort_order > 0 ? a.sort_order : 999999;
+      const orderB = b.sort_order && b.sort_order > 0 ? b.sort_order : 999999;
       if (orderA !== orderB) return orderA - orderB;
-      return new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime();
+
+      return (
+        new Date(b.created_at || 0).getTime() -
+        new Date(a.created_at || 0).getTime()
+      );
     });
-  }, [products, active]);
+  }, [products, categories, active]);
 
   return (
     <div className="page-enter min-h-screen bg-[#0B0705] text-[#F5EFE6] selection:bg-[#DFBA73] selection:text-[#0B0705]">
@@ -210,9 +239,7 @@ function HomePage() {
               >
                 {allCategoryPills.map((cat) => {
                   const isAll = cat === "All";
-                  const count = isAll
-                    ? products.length
-                    : products.filter((p) => p.category === cat).length;
+                  const count = isAll ? products.length : (categoryCounts.get(cat) ?? 0);
                   const label = isAll ? `الكل (${count})` : `${cat} (${count})`;
                   const isSelected = active === cat;
 
@@ -263,7 +290,7 @@ function HomePage() {
         {filtered.length > 0 ? (
           <div className="mt-8 grid gap-4 sm:gap-5 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
             {filtered.map((product, i) => (
-              <ProductCard key={product.id} product={product} delay={i * 30} />
+              <ProductCard key={product.id} product={product} delay={(i % 8) * 35} />
             ))}
           </div>
         ) : (

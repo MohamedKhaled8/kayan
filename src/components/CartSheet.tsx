@@ -386,7 +386,7 @@ export function CartSheet() {
         </div>
 
         {/* ── Body: Content depending on Active Tab ── */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-3 no-scrollbar">
+        <div data-lenis-prevent className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-3 no-scrollbar">
           {/* ========== TAB 1: CART ITEMS ========== */}
           {activeTab === "cart" && (
             <>

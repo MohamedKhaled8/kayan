@@ -1,9 +1,8 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { createFileRoute } from "@tanstack/react-router";
+import { useCallback, useMemo, useState } from "react";
 import {
   Coffee,
   Grid,
-  IceCream,
   Layers,
   Loader2,
   Pencil,
@@ -13,20 +12,22 @@ import {
   Trash2,
   Upload,
   X,
-  Cookie,
-  Flame,
-  Sparkles,
   BookOpen,
   ArrowUp,
   ArrowDown,
-  ArrowUpDown,
+  GripVertical,
+  CheckCircle2,
+  ChevronsDownUp,
+  ChevronsUpDown,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useProducts } from "@/lib/product-store";
-import { useCategories } from "@/lib/category-store";
+import { useCategories, type ReorderResult } from "@/lib/category-store";
 import { useClassicMenu, type ClassicMenuItem } from "@/lib/classic-menu-store";
 import { formatPrice, type Product } from "@/lib/products";
 import { getOptimizedImageUrl, uploadImageToCloudinary } from "@/lib/cloudinary";
+import { usePointerSortable } from "@/hooks/use-pointer-sortable";
+import { CategoryMenuGroup } from "@/components/admin/CategoryMenuGroup";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/admin/")({
@@ -105,16 +106,55 @@ const emptyClassicDraft: DraftClassicItem = {
 };
 
 function AdminDashboard() {
-  const { products, upsert, remove, reset, moveProduct, loadDemoData, clearAllProducts } = useProducts();
-  const { categories, addCategory, updateCategory, removeCategory, resetCategories, loadDemoCategories, clearAllCategories } = useCategories();
+  const {
+    products,
+    isSavingOrder: isSavingProductsOrder,
+    upsert,
+    remove,
+    reorderProductsInCategory,
+    moveProduct,
+    loadDemoData,
+    clearAllProducts,
+  } = useProducts();
+  const {
+    categories,
+    isSavingOrder: isSavingCategoriesOrder,
+    addCategory,
+    updateCategory,
+    removeCategory,
+    reorderCategories,
+    moveCategory,
+    loadDemoCategories,
+    clearAllCategories,
+  } = useCategories();
   const { items: classicItems, upsertItem: saveClassicItem, removeItem: removeClassicItem, loadDefaults: loadClassicDefaults, clearAll: clearAllClassic } = useClassicMenu();
 
   // Navigation tab
   const [activeTab, setActiveTab] = useState<"products" | "categories" | "classic">("products");
 
-  // Product filters
+  // Product filters & expanded categories
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategoryFilter, setSelectedCategoryFilter] = useState("All");
+  const [expandedCategoryIds, setExpandedCategoryIds] = useState<Set<string>>(
+    () => new Set()
+  );
+  const [lastSavedAt, setLastSavedAt] = useState<number | null>(null);
+
+  const isSavingOrder = isSavingProductsOrder || isSavingCategoriesOrder;
+
+  const handleOrderFeedback = useCallback(
+    (res: ReorderResult, successMessage: string) => {
+      if (res.ok) {
+        setLastSavedAt(Date.now());
+        toast.success(successMessage);
+      } else {
+        toast.error(
+          res.error || "فشل حفظ الترتيب، تم استعادة الترتيب المؤكد السابق"
+        );
+      }
+    },
+    []
+  );
 
   // Modals
   const [productDraft, setProductDraft] = useState<DraftProduct | null>(null);
@@ -131,15 +171,104 @@ function AdminDashboard() {
 
   // Filtered Products
   const filteredProducts = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
     return products.filter((p) => {
       const matchesSearch =
-        p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        p.description.toLowerCase().includes(searchQuery.toLowerCase());
+        !q ||
+        p.name.toLowerCase().includes(q) ||
+        p.description.toLowerCase().includes(q);
       const matchesCat =
         selectedCategoryFilter === "All" || p.category === selectedCategoryFilter;
       return matchesSearch && matchesCat;
     });
   }, [products, searchQuery, selectedCategoryFilter]);
+
+  const productsByCategory = useMemo(() => {
+    const map = new Map<string, Product[]>();
+    for (const p of filteredProducts) {
+      const list = map.get(p.category) ?? [];
+      list.push(p);
+      map.set(p.category, list);
+    }
+    return map;
+  }, [filteredProducts]);
+
+  const visibleCategories = useMemo(() => {
+    const hasSearch = searchQuery.trim().length > 0;
+    return categories.filter((c) => {
+      if (selectedCategoryFilter !== "All" && c.name !== selectedCategoryFilter) {
+        return false;
+      }
+      if (hasSearch) {
+        return (productsByCategory.get(c.name)?.length ?? 0) > 0;
+      }
+      return true;
+    });
+  }, [categories, selectedCategoryFilter, searchQuery, productsByCategory]);
+
+  const orphanedProducts = useMemo(() => {
+    const knownNames = new Set(categories.map((c) => c.name));
+    return filteredProducts.filter((p) => !knownNames.has(p.category));
+  }, [categories, filteredProducts]);
+
+  const isCategoryDragDisabled =
+    selectedCategoryFilter !== "All" || searchQuery.trim().length > 0;
+  const isProductDragDisabled = searchQuery.trim().length > 0;
+
+  const {
+    activeId: activeCategoryId,
+    overId: overCategoryId,
+    dropPosition: categoryDropPosition,
+    dragOffsetY: categoryDragOffsetY,
+    registerItem: registerCategoryRef,
+    getHandleProps: getCategoryHandleProps,
+  } = usePointerSortable({
+    items: categories,
+    disabled: isCategoryDragDisabled,
+    onReorder: async (nextCategories) => {
+      const res = await reorderCategories(nextCategories);
+      handleOrderFeedback(res, "تم حفظ ترتيب الأقسام بنجاح");
+    },
+  });
+
+  const {
+    activeId: activeTabCategoryId,
+    overId: overTabCategoryId,
+    dropPosition: tabCategoryDropPosition,
+    dragOffsetY: tabCategoryDragOffsetY,
+    registerItem: registerTabCategoryRef,
+    getHandleProps: getTabCategoryHandleProps,
+  } = usePointerSortable({
+    items: categories,
+    onReorder: async (nextCategories) => {
+      const res = await reorderCategories(nextCategories);
+      handleOrderFeedback(res, "تم حفظ ترتيب الأقسام بنجاح");
+    },
+  });
+
+  const toggleCategoryExpand = useCallback((categoryId: string) => {
+    setExpandedCategoryIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(categoryId)) {
+        next.delete(categoryId);
+      } else {
+        next.add(categoryId);
+      }
+      return next;
+    });
+  }, []);
+
+  const allExpanded =
+    visibleCategories.length > 0 &&
+    visibleCategories.every((c) => expandedCategoryIds.has(c.id));
+
+  const toggleExpandAll = useCallback(() => {
+    if (allExpanded) {
+      setExpandedCategoryIds(new Set());
+    } else {
+      setExpandedCategoryIds(new Set(visibleCategories.map((c) => c.id)));
+    }
+  }, [allExpanded, visibleCategories]);
 
   // Handle Product Save
   const saveProduct = () => {
@@ -290,12 +419,25 @@ function AdminDashboard() {
       {/* Header & Tabs */}
       <header className="flex flex-col gap-4 border-b border-slate-200 pb-5 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <span className="text-xs font-bold text-blue-600 uppercase tracking-wider">لوحة الإدارة</span>
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <span className="text-xs font-bold text-blue-600 uppercase tracking-wider">لوحة الإدارة</span>
+            {isSavingOrder ? (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 border border-amber-200 px-2.5 py-0.5 text-xs font-bold text-amber-700">
+                <Loader2 className="size-3 animate-spin" />
+                جاري حفظ الترتيب...
+              </span>
+            ) : lastSavedAt ? (
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-xs font-bold text-emerald-700">
+                <CheckCircle2 className="size-3" />
+                الترتيب محفوظ
+              </span>
+            ) : null}
+          </div>
           <h1 className="mt-1 text-2xl sm:text-3xl font-black text-slate-900">
             إدارة المنيو والأقسام
           </h1>
           <p className="mt-1 text-sm text-slate-500">
-            إضافة وتعديل الأصناف، الأسعار، الأقسام، والمنيو الكلاسيكي لكَيان كافيه.
+            اسحب الأقسام والأصناف من مقبض السحب لترتيب المنيو بحرية، مع حفظ تلقائي فوري.
           </p>
         </div>
 
@@ -389,6 +531,22 @@ function AdminDashboard() {
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
+                onClick={toggleExpandAll}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 transition-colors hover:bg-slate-100 cursor-pointer"
+              >
+                {allExpanded ? (
+                  <>
+                    <ChevronsDownUp className="size-3.5" /> طي الكل
+                  </>
+                ) : (
+                  <>
+                    <ChevronsUpDown className="size-3.5" /> فتح الكل
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
                 onClick={async () => {
                   await loadDemoData(true);
                   toast.success("تم توليد الأصناف التجريبية بنجاح");
@@ -423,142 +581,156 @@ function AdminDashboard() {
             </div>
           </div>
 
-          {/* Products Table (Responsive with min-width and horizontal scroll) */}
-          <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-            <div className="overflow-x-auto w-full">
-              <table className="w-full min-w-[620px] text-right text-sm">
-                <thead className="border-b border-slate-100 bg-slate-50/75 text-xs font-bold text-slate-500">
-                  <tr>
-                    <th className="px-3 py-3.5 text-center w-28">ترتيب المنيو</th>
-                    <th className="px-5 py-3.5 text-right">الصنف والصور</th>
-                    <th className="px-4 py-3.5 text-right">القسم</th>
-                    <th className="px-4 py-3.5 text-right">السعر (جنيه)</th>
-                    <th className="px-4 py-3.5 text-center">التحكم</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {filteredProducts.length > 0 ? (
-                    filteredProducts.map((p, idx) => {
-                      const cover = p.images?.[0];
-                      return (
-                        <tr key={p.id} className="hover:bg-slate-50/50 transition-colors">
-                          <td className="px-3 py-3.5 text-center">
-                            <div className="flex items-center justify-center gap-1">
-                              <button
-                                type="button"
-                                onClick={async () => {
-                                  await moveProduct(p.id, "up", selectedCategoryFilter);
-                                  toast.success(`تم رفع ترتيب "${p.name}" للأعلى`);
-                                }}
-                                className="flex size-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-blue-50 hover:text-blue-600 transition-colors cursor-pointer shadow-2xs"
-                                title="رفع للأعلى في المنيو"
-                              >
-                                <ArrowUp className="size-3.5" />
-                              </button>
-                              <span className="min-w-[1.75rem] text-center font-mono font-bold text-xs text-slate-800 tabular-nums">
-                                {p.sort_order ?? idx + 1}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={async () => {
-                                  await moveProduct(p.id, "down", selectedCategoryFilter);
-                                  toast.success(`تم خفض ترتيب "${p.name}" للأسفل`);
-                                }}
-                                className="flex size-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-blue-50 hover:text-blue-600 transition-colors cursor-pointer shadow-2xs"
-                                title="خفض للأسفل في المنيو"
-                              >
-                                <ArrowDown className="size-3.5" />
-                              </button>
-                            </div>
-                          </td>
+          {/* Grouped Categories + Products Drag-and-Drop List */}
+          <div className="space-y-3">
+            {visibleCategories.length > 0 ? (
+              visibleCategories.map((cat, catIdx) => {
+                const catProducts = productsByCategory.get(cat.name) ?? [];
+                const isExpanded =
+                  selectedCategoryFilter !== "All" ||
+                  searchQuery.trim().length > 0 ||
+                  expandedCategoryIds.has(cat.id);
 
-                          <td className="px-5 py-3.5">
-                            <div className="flex items-center gap-3">
-                              <div className="relative size-12 shrink-0 overflow-hidden rounded-xl bg-slate-100 border border-slate-200">
-                                {cover ? (
-                                  <img
-                                    src={getOptimizedImageUrl(cover, 120)}
-                                    alt={p.name}
-                                    className="size-full object-cover"
-                                  />
-                                ) : (
-                                  <div className="flex size-full items-center justify-center text-slate-400">
-                                    <Coffee className="size-5" />
-                                  </div>
-                                )}
-                                {p.images && p.images.length > 1 && (
-                                  <span className="absolute bottom-0 right-0 rounded-tl-md bg-slate-900/80 px-1 text-[0.6rem] font-bold text-white">
-                                    +{p.images.length - 1}
-                                  </span>
-                                )}
-                              </div>
-                              <div className="min-w-0">
-                                <p className="font-bold text-slate-900 line-clamp-1">{p.name}</p>
-                                {p.description && (
-                                  <p className="text-xs text-slate-500 line-clamp-1 mt-0.5">
-                                    {p.description}
-                                  </p>
-                                )}
-                              </div>
-                            </div>
-                          </td>
-
-                          <td className="px-4 py-3.5">
-                            <span className="inline-block rounded-full bg-blue-50 border border-blue-100 px-2.5 py-0.5 text-xs font-semibold text-blue-700">
-                              {p.category}
-                            </span>
-                          </td>
-
-                          <td className="px-4 py-3.5 font-bold text-slate-900">
-                            {formatPrice(p.price)}
-                          </td>
-
-                          <td className="px-4 py-3.5 text-center">
-                            <div className="flex items-center justify-center gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setProductDraft({
-                                    id: p.id,
-                                    name: p.name,
-                                    price: p.price.toString(),
-                                    category: p.category,
-                                    description: p.description,
-                                    preparation_time: p.preparation_time || "",
-                                    calories: p.calories ? p.calories.toString() : "",
-                                    sort_order: (p.sort_order ?? idx + 1).toString(),
-                                    featured: Boolean(p.featured),
-                                    images: p.images || [],
-                                  })
-                                }
-                                className="flex size-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-blue-50 hover:text-blue-600 cursor-pointer"
-                                title="تعديل الصنف"
-                              >
-                                <Pencil className="size-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setDeletingProductId(p.id)}
-                                className="flex size-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-red-50 hover:text-red-600 cursor-pointer"
-                                title="حذف الصنف"
-                              >
-                                <Trash2 className="size-3.5" />
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
+                return (
+                  <CategoryMenuGroup
+                    key={cat.id}
+                    category={cat}
+                    categoryIndex={catIdx}
+                    totalCategories={visibleCategories.length}
+                    products={catProducts}
+                    isExpanded={isExpanded}
+                    isCategoryDragDisabled={isCategoryDragDisabled}
+                    isProductDragDisabled={isProductDragDisabled}
+                    isCategoryDragging={activeCategoryId === cat.id}
+                    isCategoryOver={overCategoryId === cat.id}
+                    categoryDropPosition={categoryDropPosition}
+                    categoryDragOffsetY={categoryDragOffsetY}
+                    registerCategoryRef={registerCategoryRef(cat.id)}
+                    categoryHandleProps={getCategoryHandleProps(cat.id)}
+                    onToggleExpand={() => toggleCategoryExpand(cat.id)}
+                    onMoveCategory={async (dir) => {
+                      const res = await moveCategory(cat.id, dir);
+                      handleOrderFeedback(
+                        res,
+                        dir === "up"
+                          ? `تم رفع قسم "${cat.name}" للأعلى`
+                          : `تم خفض قسم "${cat.name}" للأسفل`
                       );
-                    })
-                  ) : (
-                    <tr>
-                      <td colSpan={5} className="py-12 text-center text-slate-400">
-                        لا توجد أصناف تطابق البحث حالياً.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
+                    }}
+                    onEditCategory={() =>
+                      setCategoryDraft({
+                        id: cat.id,
+                        name: cat.name,
+                        description: cat.description || "",
+                        icon: cat.icon || "Coffee",
+                      })
+                    }
+                    onDeleteCategory={() => setDeletingCategoryId(cat.id)}
+                    onAddProductInCategory={() => {
+                      if (typeof window !== "undefined") {
+                        window.localStorage.setItem(ADMIN_LAST_CATEGORY_KEY, cat.name);
+                      }
+                      setProductDraft({
+                        ...emptyProductDraft(cat.name, catProducts.length + 1),
+                        category: cat.name,
+                        sort_order: String(catProducts.length + 1),
+                      });
+                    }}
+                    onReorderProducts={async (nextProducts) => {
+                      const res = await reorderProductsInCategory(cat.name, nextProducts);
+                      handleOrderFeedback(
+                        res,
+                        `تم حفظ ترتيب أصناف "${cat.name}"`
+                      );
+                    }}
+                    onMoveProduct={async (productId, dir) => {
+                      const res = await moveProduct(productId, dir, cat.name);
+                      handleOrderFeedback(
+                        res,
+                        dir === "up"
+                          ? "تم رفع ترتيب الصنف للأعلى"
+                          : "تم خفض ترتيب الصنف للأسفل"
+                      );
+                    }}
+                    onEditProduct={(p, idx) =>
+                      setProductDraft({
+                        id: p.id,
+                        name: p.name,
+                        price: p.price.toString(),
+                        category: p.category,
+                        description: p.description,
+                        preparation_time: p.preparation_time || "",
+                        calories: p.calories ? p.calories.toString() : "",
+                        sort_order: (p.sort_order ?? idx + 1).toString(),
+                        featured: Boolean(p.featured),
+                        images: p.images || [],
+                      })
+                    }
+                    onDeleteProduct={(productId) => setDeletingProductId(productId)}
+                  />
+                );
+              })
+            ) : (
+              <div className="rounded-2xl border border-slate-200 bg-white py-12 text-center text-sm text-slate-400 shadow-sm">
+                لا توجد أقسام أو أصناف تطابق البحث حالياً.
+              </div>
+            )}
+
+            {/* Fallback for products whose category was deleted or renamed */}
+            {orphanedProducts.length > 0 && (
+              <div className="overflow-hidden rounded-2xl border border-amber-200 bg-white shadow-sm">
+                <div className="border-b border-amber-100 bg-amber-50/70 px-4 py-3 text-sm font-bold text-amber-900">
+                  أصناف بأقسام غير مدرجة ({orphanedProducts.length})
+                </div>
+                <div className="divide-y divide-slate-100">
+                  {orphanedProducts.map((p, idx) => (
+                    <div
+                      key={p.id}
+                      className="flex items-center justify-between gap-3 px-4 py-3"
+                    >
+                      <div className="min-w-0">
+                        <p className="font-bold text-sm text-slate-900">{p.name}</p>
+                        <p className="text-xs text-slate-500">{p.category}</p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="font-bold text-sm text-slate-900">
+                          {formatPrice(p.price)}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setProductDraft({
+                              id: p.id,
+                              name: p.name,
+                              price: p.price.toString(),
+                              category: p.category,
+                              description: p.description,
+                              preparation_time: p.preparation_time || "",
+                              calories: p.calories ? p.calories.toString() : "",
+                              sort_order: (p.sort_order ?? idx + 1).toString(),
+                              featured: Boolean(p.featured),
+                              images: p.images || [],
+                            })
+                          }
+                          className="flex size-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-blue-50 hover:text-blue-600 cursor-pointer"
+                          title="تعديل الصنف"
+                        >
+                          <Pencil className="size-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeletingProductId(p.id)}
+                          className="flex size-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-red-50 hover:text-red-600 cursor-pointer"
+                          title="حذف الصنف"
+                        >
+                          <Trash2 className="size-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         </section>
       )}
@@ -605,53 +777,125 @@ function AdminDashboard() {
             </div>
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {categories.map((c) => {
+          <div className="space-y-2.5">
+            {categories.map((c, idx) => {
               const count = products.filter((p) => p.category === c.name).length;
+              const isDragging = activeTabCategoryId === c.id;
+              const isOver = overTabCategoryId === c.id && !isDragging;
+              const showTop = isOver && tabCategoryDropPosition === "before";
+              const showBottom = isOver && tabCategoryDropPosition === "after";
+
               return (
-                <div
-                  key={c.id}
-                  className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition-all hover:border-blue-500"
-                >
-                  <div>
-                    <div className="flex items-center justify-between">
-                      <span className="rounded-full bg-blue-50 border border-blue-100 px-2.5 py-0.5 text-xs font-bold text-blue-700">
-                        {count} أصناف
-                      </span>
-                      <span className="font-bold text-base text-slate-900">{c.name}</span>
-                    </div>
-                    {c.description && (
-                      <p className="mt-2 text-xs text-slate-500 leading-relaxed">
-                        {c.description}
-                      </p>
+                <div key={c.id} className="relative">
+                  {showTop && (
+                    <div className="mb-2 h-1.5 w-full rounded-full bg-blue-500 transition-all" />
+                  )}
+
+                  <div
+                    ref={registerTabCategoryRef(c.id)}
+                    style={
+                      isDragging
+                        ? {
+                            transform: `translateY(${tabCategoryDragOffsetY}px) scale(1.01)`,
+                            zIndex: 40,
+                          }
+                        : undefined
+                    }
+                    className={cn(
+                      "flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 rounded-2xl border bg-white p-4 shadow-sm transition-all",
+                      isDragging
+                        ? "relative border-blue-500 shadow-xl ring-2 ring-blue-500/20 opacity-95"
+                        : "border-slate-200 hover:border-blue-400"
                     )}
+                  >
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                      <button
+                        type="button"
+                        {...getTabCategoryHandleProps(c.id)}
+                        className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-slate-300 bg-slate-50 text-slate-500 hover:border-blue-400 hover:bg-blue-50 hover:text-blue-600 cursor-grab active:cursor-grabbing"
+                        title="اسحب لتغيير ترتيب القسم"
+                        aria-label={`سحب قسم ${c.name}`}
+                      >
+                        <GripVertical className="size-4" />
+                      </button>
+
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          disabled={idx === 0}
+                          onClick={async () => {
+                            const res = await moveCategory(c.id, "up");
+                            handleOrderFeedback(res, `تم رفع قسم "${c.name}" للأعلى`);
+                          }}
+                          className="flex size-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-blue-50 hover:text-blue-600 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                          title="رفع القسم للأعلى"
+                        >
+                          <ArrowUp className="size-3.5" />
+                        </button>
+                        <span className="min-w-[1.5rem] text-center font-mono text-xs font-bold text-slate-700 tabular-nums">
+                          {c.sort_order && c.sort_order > 0 ? c.sort_order : idx + 1}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={idx === categories.length - 1}
+                          onClick={async () => {
+                            const res = await moveCategory(c.id, "down");
+                            handleOrderFeedback(res, `تم خفض قسم "${c.name}" للأسفل`);
+                          }}
+                          className="flex size-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-blue-50 hover:text-blue-600 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                          title="خفض القسم للأسفل"
+                        >
+                          <ArrowDown className="size-3.5" />
+                        </button>
+                      </div>
+
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-bold text-base text-slate-900">
+                            {c.name}
+                          </span>
+                          <span className="rounded-full bg-blue-50 border border-blue-100 px-2.5 py-0.5 text-xs font-bold text-blue-700">
+                            {count} أصناف
+                          </span>
+                        </div>
+                        {c.description && (
+                          <p className="mt-1 text-xs text-slate-500 leading-relaxed line-clamp-1">
+                            {c.description}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setCategoryDraft({
+                            id: c.id,
+                            name: c.name,
+                            description: c.description || "",
+                            icon: c.icon || "Coffee",
+                          })
+                        }
+                        className="flex size-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-blue-50 hover:text-blue-600 cursor-pointer"
+                        title="تعديل القسم"
+                      >
+                        <Pencil className="size-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDeletingCategoryId(c.id)}
+                        className="flex size-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-red-50 hover:text-red-600 cursor-pointer"
+                        title="حذف القسم"
+                      >
+                        <Trash2 className="size-3.5" />
+                      </button>
+                    </div>
                   </div>
 
-                  <div className="mt-4 flex items-center justify-end gap-2 border-t border-slate-100 pt-3">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setCategoryDraft({
-                          id: c.id,
-                          name: c.name,
-                          description: c.description || "",
-                          icon: c.icon || "Coffee",
-                        })
-                      }
-                      className="flex size-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-blue-50 hover:text-blue-600 cursor-pointer"
-                      title="تعديل القسم"
-                    >
-                      <Pencil className="size-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDeletingCategoryId(c.id)}
-                      className="flex size-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-red-50 hover:text-red-600 cursor-pointer"
-                      title="حذف القسم"
-                    >
-                      <Trash2 className="size-3.5" />
-                    </button>
-                  </div>
+                  {showBottom && (
+                    <div className="mt-2 h-1.5 w-full rounded-full bg-blue-500 transition-all" />
+                  )}
                 </div>
               );
             })}
