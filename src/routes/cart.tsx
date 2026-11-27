@@ -209,24 +209,24 @@ function CartPage() {
       return;
     }
 
-    if (typeof window !== "undefined") {
-      let doneAt = window.localStorage.getItem(doneStorageKey);
-      if (!doneAt) {
-        doneAt = String(Date.now());
-        window.localStorage.setItem(doneStorageKey, doneAt);
-      }
+    if (typeof window === "undefined") return;
 
-      const updateTimer = () => {
-        const start = Number(window.localStorage.getItem(doneStorageKey) || Date.now());
-        const elapsed = Date.now() - start;
-        const remaining = Math.max(0, Math.ceil((TWO_MINUTES_MS - elapsed) / 1000));
-        setCountdownSeconds(remaining);
-      };
-
-      updateTimer();
-      const interval = setInterval(updateTimer, 1000);
-      return () => clearInterval(interval);
+    let doneAt = window.localStorage.getItem(doneStorageKey);
+    if (!doneAt) {
+      doneAt = String(Date.now());
+      window.localStorage.setItem(doneStorageKey, doneAt);
     }
+
+    const updateTimer = () => {
+      const start = Number(window.localStorage.getItem(doneStorageKey) || Date.now());
+      const elapsed = Date.now() - start;
+      const remaining = Math.max(0, Math.ceil((TWO_MINUTES_MS - elapsed) / 1000));
+      setCountdownSeconds(remaining);
+    };
+
+    updateTimer();
+    const interval = setInterval(updateTimer, 1000);
+    return () => clearInterval(interval);
   }, [allOrdersDone, doneStorageKey]);
 
   const isSettled = allOrdersDone && countdownSeconds === 0;

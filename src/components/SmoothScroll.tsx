@@ -13,15 +13,14 @@ function RouteScrollSync() {
   const lenis = useLenis();
 
   useEffect(() => {
-    if (lenis) {
-      if (typeof window !== "undefined") {
-        (window as unknown as { lenis?: typeof lenis }).lenis = lenis;
-      }
-      const id = requestAnimationFrame(() => {
-        lenis.scrollTo(0, { immediate: true });
-      });
-      return () => cancelAnimationFrame(id);
+    if (!lenis) return;
+    if (typeof window !== "undefined") {
+      (window as unknown as { lenis?: typeof lenis }).lenis = lenis;
     }
+    const id = requestAnimationFrame(() => {
+      lenis.scrollTo(0, { immediate: true });
+    });
+    return () => cancelAnimationFrame(id);
   }, [pathname, lenis]);
 
   return null;
