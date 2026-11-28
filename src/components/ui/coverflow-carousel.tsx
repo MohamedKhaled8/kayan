@@ -25,7 +25,7 @@ interface ProductCoverflowProps {
   className?: string;
 }
 
-const GAP            = 190;
+const GAP            = 200;
 const VISIBLE        = 2;
 const AUTOPLAY_MS    = 3500;
 const DRAG_THRESHOLD = 40;
@@ -164,12 +164,12 @@ export function ProductCoverflowCarousel({ products, className }: ProductCoverfl
   const active = products[current];
 
   return (
-    <div className={cn("relative w-full select-none", className)}>
+    <div className={cn("relative w-full select-none pb-6", className)}>
 
       {/* ── 3-D Stage ──────────────────────────────────────────────────────── */}
       <div
-        className="relative mx-auto flex h-[480px] items-center justify-center overflow-visible cursor-grab active:cursor-grabbing"
-        style={{ perspective: "1400px", perspectiveOrigin: "50% 38%" }}
+        className="relative mx-auto flex h-[430px] items-center justify-center overflow-visible cursor-grab active:cursor-grabbing"
+        style={{ perspective: "1400px", perspectiveOrigin: "50% 42%" }}
         onMouseDown={stageOnMouseDown}
         onMouseMove={stageOnMouseMove}
         onMouseUp={stageOnMouseUp}
@@ -202,27 +202,27 @@ export function ProductCoverflowCarousel({ products, className }: ProductCoverfl
           return (
             <motion.div
               key={product.id}
-              className="absolute"
+              className="absolute flex flex-col"
               style={{
                 zIndex: 40 - abs * 10,
                 transformStyle: "preserve-3d",
-                width: isActive ? 255 : 215,
+                width: isActive ? 260 : 210,
               }}
               animate={{
                 x:       wrapped * GAP,
-                scale:   isActive ? 1 : Math.max(0.68, 0.82 - abs * 0.07),
-                rotateY: isActive ? 0 : wrapped < 0 ? 42 : -42,
-                opacity: isActive ? 1 : Math.max(0.2, 0.7 - abs * 0.22),
+                scale:   isActive ? 1 : Math.max(0.70, 0.84 - abs * 0.06),
+                rotateY: isActive ? 0 : wrapped < 0 ? 38 : -38,
+                opacity: isActive ? 1 : Math.max(0.25, 0.72 - abs * 0.2),
               }}
-              transition={{ type: "spring", stiffness: 320, damping: 32, mass: 0.85 }}
+              transition={{ type: "spring", stiffness: 300, damping: 30, mass: 0.9 }}
             >
-              {/* ── Card — full-bleed image with overlay info ───────────── */}
+              {/* ── Card shell ─────────────────────────────────────────── */}
               <div
                 className={cn(
-                  "relative overflow-hidden rounded-3xl bg-[#120C08] transition-shadow duration-500",
+                  "flex flex-col overflow-hidden rounded-[28px] bg-[#120C08] transition-all duration-500",
                   isActive
-                    ? "shadow-[0_12px_70px_rgba(223,186,115,0.25)] border border-[#DFBA73]/45"
-                    : "shadow-xl border border-[#DFBA73]/10"
+                    ? "shadow-[0_20px_80px_rgba(223,186,115,0.22),0_4px_20px_rgba(0,0,0,0.6)] ring-1 ring-[#DFBA73]/40"
+                    : "shadow-[0_8px_32px_rgba(0,0,0,0.5)] ring-1 ring-white/5"
                 )}
                 onClick={() => {
                   if (didDrag.current) return;
@@ -231,21 +231,20 @@ export function ProductCoverflowCarousel({ products, className }: ProductCoverfl
                     pauseAutoplayTemporarily(6000);
                     return;
                   }
-                  // Active card click → remember this product and navigate
                   if (typeof window !== "undefined") {
                     window.sessionStorage.setItem(LAST_VIEWED_KEY, product.id);
                   }
                   navigate({ to: "/menu/$productId", params: { productId: product.id } });
                 }}
-                style={{ cursor: isActive ? "pointer" : "pointer" }}
+                style={{ cursor: "pointer" }}
               >
-                {/* Full-bleed image */}
+                {/* ── Image section ──────────────────────────────────── */}
                 <div
-                  className="relative overflow-hidden bg-gradient-to-br from-[#170F0A] via-[#241710] to-[#170F0A]"
-                  style={{ height: isActive ? 370 : 310 }}
+                  className="relative overflow-hidden bg-[#1A100A]"
+                  style={{ height: isActive ? 310 : 260 }}
                 >
                   <img
-                    src={getOptimizedImageUrl(coverImage, 500)}
+                    src={getOptimizedImageUrl(coverImage, 520)}
                     alt={product.name}
                     loading={abs <= 1 ? "eager" : "lazy"}
                     fetchPriority={isActive ? "high" : "auto"}
@@ -259,17 +258,11 @@ export function ProductCoverflowCarousel({ products, className }: ProductCoverfl
                     style={{ pointerEvents: "none" }}
                   />
 
-                  {/* Top-to-bottom light scrim */}
-                  <div className="absolute inset-0 bg-gradient-to-t from-[#0a0603] via-[#0a0603]/10 to-transparent" />
+                  {/* subtle bottom vignette only */}
+                  <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#120C08] to-transparent" />
 
-                  {/* Active card: brighter gold border glow */}
-                  {isActive && (
-                    <div className="pointer-events-none absolute inset-0 rounded-3xl ring-1 ring-inset ring-[#DFBA73]/30" />
-                  )}
-
-                  {/* ── TOP badges ─────────────────────────────────────── */}
-                  {/* Category */}
-                  <span className="absolute right-3 top-3 rounded-full border border-[#DFBA73]/30 bg-[#0B0705]/85 px-2.5 py-0.5 text-[0.6rem] font-bold tracking-wide text-[#DFBA73] backdrop-blur-sm">
+                  {/* Category badge */}
+                  <span className="absolute right-3 top-3 rounded-full border border-[#DFBA73]/35 bg-black/70 px-2.5 py-[3px] text-[0.58rem] font-bold tracking-widest text-[#DFBA73] backdrop-blur-md">
                     {product.category}
                   </span>
 
@@ -280,54 +273,62 @@ export function ProductCoverflowCarousel({ products, className }: ProductCoverfl
                     onClick={(e) => toggleLike(product.id, e)}
                     aria-label="حفظ في المفضلة"
                     className={cn(
-                      "absolute left-3 top-3 z-20 flex size-8 items-center justify-center rounded-full border shadow-sm transition-all duration-300",
+                      "absolute left-3 top-3 z-20 flex size-[34px] items-center justify-center rounded-full border shadow-lg transition-all duration-300",
                       isLiked
                         ? "scale-110 border-[#DFBA73] bg-[#DFBA73] text-[#0B0705]"
-                        : "border-white/15 bg-[#0B0705]/80 text-[#F5EFE6] hover:border-[#DFBA73]/50 hover:bg-[#DFBA73]/20 hover:text-[#DFBA73]"
+                        : "border-white/10 bg-black/70 text-white/80 hover:border-[#DFBA73]/50 hover:bg-[#DFBA73]/15 hover:text-[#DFBA73]"
                     )}
                   >
                     <Heart className={cn("size-3.5", isLiked && "fill-current")} />
                   </button>
 
                   {/* Photo count */}
-                  {product.images && product.images.length > 1 && (
-                    <span className="absolute bottom-[88px] left-3 flex items-center gap-1 rounded-full border border-white/10 bg-[#0B0705]/85 px-2 py-0.5 text-[0.58rem] font-medium text-[#BFB096] backdrop-blur-sm">
+                  {validImages.length > 1 && (
+                    <span className="absolute bottom-3 left-3 flex items-center gap-1 rounded-full border border-white/10 bg-black/70 px-2 py-0.5 text-[0.56rem] font-medium text-[#BFB096] backdrop-blur-sm">
                       <Images className="size-2.5 text-[#DFBA73]" />
-                      {product.images.length}
+                      {validImages.length}
                     </span>
                   )}
+                </div>
 
-                  {/* ── BOTTOM overlay — name, desc, price ─────────────── */}
-                  <div className="absolute bottom-0 inset-x-0 px-4 pb-4 pt-16 text-right">
-                    {/* Price pill — top right of info area */}
-                    <div className="mb-2 flex items-start justify-between gap-2">
-                      <span className={cn(
-                        "font-display font-normal text-[#DFBA73] leading-none",
-                        isActive ? "text-xl" : "text-base"
-                      )}>
-                        {formatPrice(product.price)}
-                      </span>
-                      {/* Tap hint (active only) */}
-                      {isActive && (
-                        <span className="rounded-full border border-[#DFBA73]/30 bg-[#DFBA73]/10 px-2.5 py-1 text-[0.58rem] font-semibold tracking-wide text-[#DFBA73]">
-                          اضغط للطلب
-                        </span>
-                      )}
-                    </div>
-
+                {/* ── Info section (outside image) ───────────────────── */}
+                <div
+                  className={cn(
+                    "flex flex-col gap-1 px-4 text-right transition-all duration-300",
+                    isActive ? "py-3.5" : "py-2.5"
+                  )}
+                >
+                  {/* Name + price row */}
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className={cn(
+                      "font-display font-normal text-[#DFBA73] tabular-nums leading-none",
+                      isActive ? "text-[1.15rem]" : "text-[0.95rem]"
+                    )}>
+                      {formatPrice(product.price)}
+                    </span>
                     <h3 className={cn(
-                      "font-display font-semibold leading-snug text-[#F5EFE6] line-clamp-1",
-                      isActive ? "text-[1.05rem]" : "text-[0.88rem]"
+                      "flex-1 truncate font-display font-semibold text-[#F5EFE6] leading-snug",
+                      isActive ? "text-[1rem]" : "text-[0.85rem]"
                     )}>
                       {product.name}
                     </h3>
-
-                    {product.description && (
-                      <p className="mt-0.5 line-clamp-1 text-[0.65rem] text-[#BFB096]/75 leading-relaxed">
-                        {product.description}
-                      </p>
-                    )}
                   </div>
+
+                  {/* Description */}
+                  {product.description && (
+                    <p className="line-clamp-1 text-[0.63rem] text-[#9A8C7A] leading-relaxed">
+                      {product.description}
+                    </p>
+                  )}
+
+                  {/* CTA button — active card only */}
+                  {isActive && (
+                    <div className="mt-1.5 flex justify-center">
+                      <span className="rounded-full border border-[#DFBA73]/40 bg-[#DFBA73]/10 px-5 py-1.5 text-[0.65rem] font-semibold tracking-wider text-[#DFBA73]">
+                        اضغط للطلب
+                      </span>
+                    </div>
+                  )}
                 </div>
               </div>
             </motion.div>
@@ -335,16 +336,18 @@ export function ProductCoverflowCarousel({ products, className }: ProductCoverfl
         })}
       </div>
 
-      {/* ── Controls ─────────────────────────────────────────────────────── */}
-      <div className="mt-5 flex items-center justify-center gap-5">
+      {/* ── Arrow controls ───────────────────────────────────────────────── */}
+      <div className="mt-6 flex items-center justify-center gap-4">
+        {/* RTL: ChevronRight icon = السهم اليمين الحقيقي → يتحرك يمين (go -1) */}
         <button
-          onClick={() => go(1)}
-          aria-label="التالي"
-          className="flex size-10 items-center justify-center rounded-full border border-[#DFBA73]/30 bg-[#170F0A] text-[#DFBA73] shadow-md transition-all hover:scale-105 hover:bg-[#DFBA73] hover:text-[#0B0705] active:scale-95"
+          onClick={() => go(-1)}
+          aria-label="السابق"
+          className="flex size-11 items-center justify-center rounded-full border border-[#DFBA73]/30 bg-[#170F0A] text-[#DFBA73] shadow-md transition-all hover:scale-110 hover:bg-[#DFBA73] hover:text-[#0B0705] active:scale-90"
         >
           <ChevronRight className="size-5" />
         </button>
 
+        {/* Dots */}
         <div className="flex items-center gap-1.5">
           {products.map((_, i) => (
             <button
@@ -357,17 +360,18 @@ export function ProductCoverflowCarousel({ products, className }: ProductCoverfl
               className={cn(
                 "rounded-full transition-all duration-300",
                 i === current
-                  ? "h-1.5 w-6 bg-[#DFBA73]"
-                  : "size-1.5 bg-[#DFBA73]/25 hover:bg-[#DFBA73]/50"
+                  ? "h-1.5 w-7 bg-[#DFBA73]"
+                  : "size-1.5 bg-[#DFBA73]/25 hover:bg-[#DFBA73]/55"
               )}
             />
           ))}
         </div>
 
+        {/* RTL: ChevronLeft icon = السهم اليسار الحقيقي → يتحرك شمال (go +1) */}
         <button
-          onClick={() => go(-1)}
-          aria-label="السابق"
-          className="flex size-10 items-center justify-center rounded-full border border-[#DFBA73]/30 bg-[#170F0A] text-[#DFBA73] shadow-md transition-all hover:scale-105 hover:bg-[#DFBA73] hover:text-[#0B0705] active:scale-95"
+          onClick={() => go(1)}
+          aria-label="التالي"
+          className="flex size-11 items-center justify-center rounded-full border border-[#DFBA73]/30 bg-[#170F0A] text-[#DFBA73] shadow-md transition-all hover:scale-110 hover:bg-[#DFBA73] hover:text-[#0B0705] active:scale-90"
         >
           <ChevronLeft className="size-5" />
         </button>
@@ -379,7 +383,7 @@ export function ProductCoverflowCarousel({ products, className }: ProductCoverfl
         initial={{ opacity: 0, y: 4 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.2 }}
-        className="mt-3 text-center text-[0.65rem] tracking-[0.3em] uppercase text-[#DFBA73]/40"
+        className="mt-3 text-center text-[0.6rem] tracking-[0.35em] uppercase text-[#DFBA73]/35"
       >
         {current + 1} / {total}
       </motion.p>
