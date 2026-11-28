@@ -52,6 +52,7 @@ function ProductDetailPage() {
   const product = products.find((p) => p.id === productId);
 
   const [imgIndex, setImgIndex] = useState(0);
+  const [imgLoaded, setImgLoaded] = useState(false);
   const [lightbox, setLightbox] = useState(false);
 
   // Order state (never persisted permanently across visits - always fresh default)
@@ -64,16 +65,22 @@ function ProductDetailPage() {
 
   const { placeOrder } = useOrders();
 
-  // Remember product category in localStorage
+  // Remember product category & ID in storage so carousel restores exact position upon returning
   useEffect(() => {
-    if (product?.category && typeof window !== "undefined") {
-      window.localStorage.setItem("kayan.selected_category", product.category);
+    if (typeof window !== "undefined") {
+      if (product?.category) {
+        window.localStorage.setItem("kayan.selected_category", product.category);
+      }
+      if (productId) {
+        window.sessionStorage.setItem("kayan.last_coverflow_product_id", productId);
+      }
     }
-  }, [product?.category]);
+  }, [product?.category, productId]);
 
   // Reset order state when opening or switching products
   useEffect(() => {
     setImgIndex(0);
+    setImgLoaded(false);
     setQuantity(1);
     setTableNumber("");
     setNotes("");
@@ -105,8 +112,11 @@ function ProductDetailPage() {
     );
   }
 
-  const images = product.images?.length
-    ? product.images
+  const validImages = (product.images || []).filter(
+    (s): s is string => typeof s === "string" && s.trim().length > 0
+  );
+  const images = validImages.length
+    ? validImages
     : ["https://images.unsplash.com/photo-1509042239860-f550ce710b93?w=800&q=80"];
 
   const totalPrice = product.price * (quantity || 1);
@@ -243,26 +253,45 @@ function ProductDetailPage() {
               <button
                 type="button"
                 onClick={() => setLightbox(true)}
-                className="relative block w-full aspect-square overflow-hidden cursor-zoom-in"
+                className="relative block w-full aspect-square overflow-hidden cursor-zoom-in bg-[#170F0A]"
                 aria-label="تكبير الصورة"
               >
+                {/* Elegant Coffee Shimmer Skeleton while loading from network */}
+                {!imgLoaded && (
+                  <div className="absolute inset-0 z-0 flex flex-col items-center justify-center bg-gradient-to-br from-[#170F0A] via-[#241710] to-[#170F0A] animate-pulse">
+                    <UtensilsCrossed className="size-10 text-[#DFBA73]/30 animate-pulse" />
+                    <span className="mt-2 text-[0.68rem] tracking-widest text-[#DFBA73]/60 font-medium">
+                      جاري تحميل الصورة...
+                    </span>
+                  </div>
+                )}
+
                 {images.map((src, i) => (
                   <img
                     key={src + i}
                     src={getOptimizedImageUrl(src, 800)}
                     alt={`${product.name} — صورة ${i + 1}`}
-                    loading={i === 0 ? "eager" : "lazy"}
+                    loading="eager"
+                    decoding="async"
+                    onLoad={() => {
+                      if (i === imgIndex) setImgLoaded(true);
+                    }}
+                    onError={(e) => {
+                      e.currentTarget.src =
+                        "https://images.unsplash.com/photo-1509042239860-f550ce710b93?w=800&q=80";
+                      setImgLoaded(true);
+                    }}
                     className={cn(
-                      "size-full object-cover transition-opacity duration-300 ease-out",
-                      i === imgIndex
+                      "size-full object-cover transition-opacity duration-500 ease-out",
+                      i === imgIndex && imgLoaded
                         ? "opacity-100"
-                        : "absolute inset-0 opacity-0 pointer-events-none",
+                        : "opacity-0 absolute inset-0 pointer-events-none",
                     )}
                   />
                 ))}
                 
                 {/* Zoom Hint */}
-                <span className="absolute left-3 bottom-3 flex items-center gap-1.5 rounded-full bg-[#0B0705]/85 px-3 py-1 text-[0.68rem] text-[#F5EFE6] backdrop-blur border border-[#DFBA73]/30 opacity-0 transition-opacity duration-200 group-hover:opacity-100 shadow-sm">
+                <span className="absolute left-3 bottom-3 flex items-center gap-1.5 rounded-full bg-[#0B0705]/85 px-3 py-1 text-[0.68rem] text-[#F5EFE6] backdrop-blur border border-[#DFBA73]/30 opacity-0 transition-opacity duration-200 group-hover:opacity-100 shadow-sm z-10">
                   <Expand className="size-3 text-[#DFBA73]" /> تكبير
                 </span>
               </button>

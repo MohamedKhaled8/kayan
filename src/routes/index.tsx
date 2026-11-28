@@ -9,6 +9,7 @@ import {
 import { SiteHeader } from "@/components/SiteHeader";
 import { SiteFooter } from "@/components/SiteFooter";
 import { ProductCard } from "@/components/ProductCard";
+import { ProductCoverflowCarousel } from "@/components/ui/coverflow-carousel";
 import { Reveal } from "@/components/Reveal";
 import { useProducts } from "@/lib/product-store";
 import { useCategories } from "@/lib/category-store";
@@ -286,12 +287,10 @@ function HomePage() {
           </Reveal>
         )}
 
-        {/* Products Grid - Compact 4 columns */}
+        {/* Products Coverflow */}
         {filtered.length > 0 ? (
-          <div className="mt-8 grid gap-4 sm:gap-5 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
-            {filtered.map((product, i) => (
-              <ProductCard key={product.id} product={product} delay={(i % 8) * 35} />
-            ))}
+          <div className="mt-8">
+            <ProductCoverflowCarousel products={filtered} />
           </div>
         ) : (
           <div className="mt-12 rounded-3xl border border-dashed border-[#DFBA73]/30 bg-[#170F0A]/60 px-6 py-16 text-center text-[#BFB096] shadow-soft">
