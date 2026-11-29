@@ -164,11 +164,11 @@ export function ProductCoverflowCarousel({ products, className }: ProductCoverfl
   const active = products[current];
 
   return (
-    <div className={cn("relative w-full select-none pb-6", className)}>
+    <div className={cn("relative w-full overflow-x-clip select-none pb-6", className)}>
 
       {/* ── 3-D Stage ──────────────────────────────────────────────────────── */}
       <div
-        className="relative mx-auto flex h-[430px] items-center justify-center overflow-visible cursor-grab active:cursor-grabbing"
+        className="relative mx-auto flex h-[430px] items-center justify-center overflow-visible touch-pan-y cursor-grab active:cursor-grabbing"
         style={{ perspective: "1400px", perspectiveOrigin: "50% 42%" }}
         onMouseDown={stageOnMouseDown}
         onMouseMove={stageOnMouseMove}
@@ -337,41 +337,77 @@ export function ProductCoverflowCarousel({ products, className }: ProductCoverfl
       </div>
 
       {/* ── Arrow controls ───────────────────────────────────────────────── */}
-      <div className="mt-6 flex items-center justify-center gap-4">
+      <div className="mt-6 flex max-w-full items-center justify-center gap-3 px-2 sm:gap-4">
         {/* RTL: ChevronRight icon = السهم اليمين الحقيقي → يتحرك يمين (go -1) */}
         <button
           onClick={() => go(-1)}
           aria-label="السابق"
-          className="flex size-11 items-center justify-center rounded-full border border-[#DFBA73]/30 bg-[#170F0A] text-[#DFBA73] shadow-md transition-all hover:scale-110 hover:bg-[#DFBA73] hover:text-[#0B0705] active:scale-90"
+          className="flex size-11 shrink-0 items-center justify-center rounded-full border border-[#DFBA73]/30 bg-[#170F0A] text-[#DFBA73] shadow-md transition-all hover:scale-110 hover:bg-[#DFBA73] hover:text-[#0B0705] active:scale-90"
         >
           <ChevronRight className="size-5" />
         </button>
 
-        {/* Dots */}
-        <div className="flex items-center gap-1.5">
-          {products.map((_, i) => (
-            <button
-              key={i}
-              onClick={() => {
-                setCurrent(i);
-                pauseAutoplayTemporarily(6000);
-              }}
-              aria-label={`المنتج ${i + 1}`}
-              className={cn(
-                "rounded-full transition-all duration-300",
-                i === current
-                  ? "h-1.5 w-7 bg-[#DFBA73]"
-                  : "size-1.5 bg-[#DFBA73]/25 hover:bg-[#DFBA73]/55"
-              )}
-            />
-          ))}
+        {/* Dots — cap at 7 visible bullets when products > 9 */}
+        <div className="flex items-center justify-center gap-1.5">
+          {(() => {
+            const MAX_DOTS = 7;
+            if (total <= 9) {
+              return products.map((_, i) => (
+                <button
+                  key={i}
+                  onClick={() => {
+                    setCurrent(i);
+                    pauseAutoplayTemporarily(6000);
+                  }}
+                  aria-label={`المنتج ${i + 1}`}
+                  className={cn(
+                    "rounded-full transition-all duration-300",
+                    i === current
+                      ? "h-1.5 w-7 bg-[#DFBA73]"
+                      : "size-1.5 bg-[#DFBA73]/25 hover:bg-[#DFBA73]/55"
+                  )}
+                />
+              ));
+            }
+
+            const half = Math.floor(MAX_DOTS / 2);
+            let start = Math.max(0, current - half);
+            let end = start + MAX_DOTS;
+            if (end > total) {
+              end = total;
+              start = Math.max(0, end - MAX_DOTS);
+            }
+
+            return Array.from({ length: end - start }, (_, offset) => {
+              const i = start + offset;
+              const dist = Math.abs(i - current);
+              return (
+                <button
+                  key={i}
+                  onClick={() => {
+                    setCurrent(i);
+                    pauseAutoplayTemporarily(6000);
+                  }}
+                  aria-label={`المنتج ${i + 1}`}
+                  className={cn(
+                    "rounded-full transition-all duration-300",
+                    i === current
+                      ? "h-1.5 w-7 bg-[#DFBA73]"
+                      : dist >= 3
+                        ? "size-1 bg-[#DFBA73]/20 hover:bg-[#DFBA73]/50"
+                        : "size-1.5 bg-[#DFBA73]/30 hover:bg-[#DFBA73]/60"
+                  )}
+                />
+              );
+            });
+          })()}
         </div>
 
         {/* RTL: ChevronLeft icon = السهم اليسار الحقيقي → يتحرك شمال (go +1) */}
         <button
           onClick={() => go(1)}
           aria-label="التالي"
-          className="flex size-11 items-center justify-center rounded-full border border-[#DFBA73]/30 bg-[#170F0A] text-[#DFBA73] shadow-md transition-all hover:scale-110 hover:bg-[#DFBA73] hover:text-[#0B0705] active:scale-90"
+          className="flex size-11 shrink-0 items-center justify-center rounded-full border border-[#DFBA73]/30 bg-[#170F0A] text-[#DFBA73] shadow-md transition-all hover:scale-110 hover:bg-[#DFBA73] hover:text-[#0B0705] active:scale-90"
         >
           <ChevronLeft className="size-5" />
         </button>

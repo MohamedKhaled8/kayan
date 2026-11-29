@@ -107,7 +107,7 @@ function HomePage() {
   }, [products, categories, active]);
 
   return (
-    <div className="page-enter min-h-screen bg-[#0B0705] text-[#F5EFE6] selection:bg-[#DFBA73] selection:text-[#0B0705]">
+    <div className="page-enter min-h-screen overflow-x-clip bg-[#0B0705] text-[#F5EFE6] selection:bg-[#DFBA73] selection:text-[#0B0705]">
       {/* Top Navbar with HOME, MENU, LOCATIONS */}
       <SiteHeader />
 
